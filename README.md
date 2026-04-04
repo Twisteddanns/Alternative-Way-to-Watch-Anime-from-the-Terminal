@@ -10,9 +10,9 @@ Important to note that this Guide is more oriented towards Linux users, but I'm 
 
 
 ## Prerequisites:
-The most important thing that you will need to set  up before anything is a dedicated folder for where you can store all of the Anime saved on your computer locally. This can be folder located either in your internal hard drive or on an external storage. Regardless, just make sure to save the directory path
+The most important thing that you will need to set  up before anything is a dedicated folder for where you can store all of the Anime saved on your computer locally. This can be a folder located either in your internal hard drive or on an external storage. Regardless, just make sure to save the directory path
 
-In terms of which packages you need to have installed in order for the script the work, they are the following:
+In terms of which packages you need to install in order for the script the work, they are the following:
 * mpv
 * fzf
 * grep
