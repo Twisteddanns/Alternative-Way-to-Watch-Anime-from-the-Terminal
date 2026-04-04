@@ -37,35 +37,30 @@ export LC_ALL=C
 
 tput smcup
 
+# "/path/to/" is directory path of the folder that has all of the Anime stored.
 LIBRARY="/path/to/"
 LAST_QUERY=""
 
-# Create a temporary list to ensure sorting is consistent
+# Temporary list for consistent sorting
 LIST_FILE=$(mktemp)
 find "$LIBRARY" -type f \( -iname "*.mp4" -o -iname "*.mkv" \) | sort -V > "$LIST_FILE"
 
 trap 'tput rmcup; exit' EXIT
 
 while true; do
-    # 1. Open fzf with the 'suggested' next episode pre-filled
     RESULT=$(fzf --query "$LAST_QUERY" --print-query --height=95% --preview 'mediainfo {}' --preview-window down --border=double --pointer='→' --reverse --tiebreak=index < "$LIST_FILE")
 
     mapfile -t OUT <<< "$RESULT"
     TYPED_QUERY="${OUT[0]}"
     SELECTED_FILE="${OUT[1]}"
 
-    # 2. If ESC is pressed, clean up and exit
     if [ -z "$SELECTED_FILE" ]; then
         rm "$LIST_FILE"
         break
     fi
 
-    # 3. FIND THE NEXT EPISODE
-    # We find the current file in our list and pick the one right after it (+1)
     NEXT_EP=$(grep -x -A 1 -F "$SELECTED_FILE" "$LIST_FILE" | tail -n 1)
 
-    # 4. Update the query for the next loop
-    # We use the filename (basename) so the search bar stays clean
     if [ "$NEXT_EP" != "$SELECTED_FILE" ]; then
         PARENT_DIR=$(basename "$(dirname "$NEXT_EP")")
         FILENAME=$(basename "$NEXT_EP")
@@ -74,7 +69,6 @@ while true; do
         LAST_QUERY="$TYPED_QUERY" # If it's the last ep, keep what we typed
     fi
 
-    # 5. Play
     mpv --save-position-on-quit "$SELECTED_FILE"
 done
 ```
