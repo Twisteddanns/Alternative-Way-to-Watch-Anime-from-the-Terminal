@@ -86,4 +86,4 @@ For this step, you will just simply need to use chmod to make the file executabl
 ```sudo pacman chmod +x ./weeb.sh```
 
 ## Inspiration
-Ani-cli: Definitely the tool that made me consider if you can achieve the effeciency wonders that ani-cli provides. This tool allows you to stream Anime from the terminal by scraping other Anime streaming websites.
+[Ani-cli](https://github.com/pystardust/ani-cli): Definitely the tool that made me consider if you can achieve the effeciency wonders that ani-cli provides. This tool allows you to stream Anime from the terminal by scraping other Anime streaming websites.
