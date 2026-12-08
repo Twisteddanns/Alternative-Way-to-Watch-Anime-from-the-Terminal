@@ -1,83 +1,70 @@
-
 # Alternative Way to Watch Anime from the Terminal (locally)
 
-This goes without saying, there is nothing preventing you from watching Anime normally by using a File Explorer. However, using **fzf** and some additional tools, you can improve your Terminal navigating experience, especially through a shell script that can streamline the experience even further.
+This goes without saying, there is nothing preventing you from watching Anime normally by using a File Explorer. However, using **fzf** and some additional tools, you can improve your Terminal navigating experience, especially through a CLI script that streamlines everything even further.
 
-Important to note that this Guide is more oriented towards Linux users, but I'm sure there are similar steps you can take with other Operating Systems.
+Important to note that this guide is oriented towards Linux users, though similar steps can be taken on other Operating Systems.
 
+Also, initially this just a simple shell script that was relevant for a YouTube video I made, but since then, I decided to build an executable because I thought it would cooler. Tho I did use **Gemini Antigravity** for helping me build the executable.
 
+## Prerequisites
 
+Before running the tool, make sure you have a dedicated folder where your local Anime episodes (`.mp4` / `.mkv`) are stored—either on an internal drive or on external storage. You no longer need to hardcode this path into the script manually (yeh, that used to be a thing before I updated this)
 
+Required packages:
+* `mpv`
+* `fzf`
+* `grep`
 
-## Prerequisites:
-The most important thing that you will need to set  up before anything is a dedicated folder for where you can store all of the Anime saved on your computer locally. This can be a folder located either in your internal hard drive or on an external storage. Regardless, just make sure to save the directory path
+Optional packages (hmmm, zenity or kdialog might be kinda required, but eh):
+* `mediainfo` (for rich media metadata previews inside `fzf`; falls back to basic file details if unavailable)
+* `zenity` or `kdialog` (opens your desktop's native folder-picker window to select your Anime folder; falls back to terminal input with tab-completion if neither is installed)
 
-In terms of which packages you need to install in order for the script the work, they are the following:
-* mpv
-* fzf
-* grep
-* mediainfo (mostly optional)
+## Installation
 
-## Shell Script
-**Step 1: Create the shell script file**
+**Step 1: Clone the repository and make `weeb` executable**
 
-You can either create one using a text editor like nano or vim, or you can use a program like kate for a more graphical experience. The name can be something like “weeb.sh”
-
-```sudo nano ./weeb.sh``` 
-
-**Step 2: Writing the script**
-
-It's important to note that you will need to replace where it say ```/path/to/``` with the actual directory path of the folder that has all of your Anime stored. 
-You can copy the following script and paste it to weeb.sh:
-
-```
-#!/bin/bash
-
-export LC_ALL=C
-
-tput smcup
-
-# "/path/to/" is directory path of the folder that has all of the Anime stored.
-LIBRARY="/path/to/"
-LAST_QUERY=""
-
-# Temporary list for consistent sorting
-LIST_FILE=$(mktemp)
-find "$LIBRARY" -type f \( -iname "*.mp4" -o -iname "*.mkv" \) | sort -V > "$LIST_FILE"
-
-trap 'tput rmcup; exit' EXIT
-
-while true; do
-    RESULT=$(fzf --query "$LAST_QUERY" --print-query --height=95% --preview 'mediainfo {}' --preview-window down --border=double --pointer='→' --reverse --tiebreak=index < "$LIST_FILE")
-
-    mapfile -t OUT <<< "$RESULT"
-    TYPED_QUERY="${OUT[0]}"
-    SELECTED_FILE="${OUT[1]}"
-
-    if [ -z "$SELECTED_FILE" ]; then
-        rm "$LIST_FILE"
-        break
-    fi
-
-    NEXT_EP=$(grep -x -A 1 -F "$SELECTED_FILE" "$LIST_FILE" | tail -n 1)
-
-    if [ "$NEXT_EP" != "$SELECTED_FILE" ]; then
-        PARENT_DIR=$(basename "$(dirname "$NEXT_EP")")
-        FILENAME=$(basename "$NEXT_EP")
-        LAST_QUERY="$PARENT_DIR $FILENAME"
-    else
-        LAST_QUERY="$TYPED_QUERY" # If it's the last ep, keep what we typed
-    fi
-
-    mpv --save-position-on-quit "$SELECTED_FILE"
-done
+```bash
+git clone https://github.com/Twisteddanns/Alternative-Way-to-Watch-Anime-from-the-Terminal.git
+cd Alternative-Way-to-Watch-Anime-from-the-Terminal
+chmod +x ./weeb
 ```
 
-**Step 3: Make it an executable**
+**Step 2 (Optional): Install as a system-wide CLI command**
 
-For this step, you will just simply need to use chmod to make the file executable.
+To run `weeb` from anywhere in your terminal without `./`:
 
-```sudo chmod +x ./weeb.sh```
+```bash
+mkdir -p ~/.local/bin
+cp ./weeb ~/.local/bin/weeb
+```
+
+*(Make sure `~/.local/bin` is in your `PATH`, or install globally with `sudo cp ./weeb /usr/local/bin/weeb`.)*
+
+## Usage
+
+Run the script:
+
+```bash
+./weeb
+# or simply:
+weeb
+```
+
+### First-Time Setup & Changing Your Library Folder
+* **First launch:** `weeb` automatically opens a native folder-selection pop-up window so you can choose your Anime library folder. Your selection is saved atomically to `~/.config/weeb/library` (or `$XDG_CONFIG_HOME/weeb/library`).
+* **Interruption-safe:** If you cancel or close the pop-up on first launch, nothing is written and `weeb` will prompt you again on the next run. If an external drive is unplugged later, `weeb` detects the missing folder and prompts you to select a valid location.
+
+### CLI Options
+
+```text
+Usage: weeb [OPTIONS]
+
+Options:
+  -s, --set-library [DIR]  Select or set the Anime library folder (opens a GUI
+                           folder picker if DIR is omitted)
+  -p, --print-library      Print the currently saved Anime library path
+  -h, --help               Show this help message and exit
+```
 
 ## Inspiration
-[Ani-cli](https://github.com/pystardust/ani-cli): Definitely the tool that made me consider if you can achieve the effeciency wonders that ani-cli provides. This tool allows you to stream Anime from the terminal by scraping other Anime streaming websites.
+[Ani-cli](https://github.com/pystardust/ani-cli): Definitely the tool that made me consider if you can achieve the efficiency wonders that ani-cli provides. This tool allows you to stream Anime from the terminal by scraping other Anime streaming websites.

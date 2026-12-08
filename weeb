@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/weeb"
+CONFIG_FILE="$CONFIG_DIR/library"
+ALT_SCREEN=0
+LIST_FILE=""
+TMP_CFG=""
+
+cleanup() {
+    [ -n "$TMP_CFG" ] && rm -f "$TMP_CFG"
+    [ -n "$LIST_FILE" ] && rm -f "$LIST_FILE"
+    [ "$ALT_SCREEN" -eq 1 ] && tput rmcup
+}
+trap cleanup EXIT
+
+usage() {
+    cat <<'EOF'
+Usage: weeb [OPTIONS]
+
+Browse and watch your local Anime library from the terminal using fzf and mpv.
+
+Options:
+  -s, --set-library [DIR]  Select or set the Anime library folder (opens a GUI
+                           folder picker if DIR is omitted)
+  -p, --print-library      Print the currently saved Anime library path
+  -h, --help               Show this help message and exit
+EOF
+}
+
+load_library() {
+    if [ -f "$CONFIG_FILE" ]; then
+        IFS= read -r LIBRARY < "$CONFIG_FILE" || true
+    else
+        LIBRARY=""
+    fi
+}
+
+save_library() {
+    local target_dir="$1"
+
+    # Strip trailing slash unless the directory is root "/"
+    if [ "$target_dir" != "/" ]; then
+        target_dir="${target_dir%/}"
+    fi
+
+    if [ -z "$target_dir" ] || [ ! -d "$target_dir" ]; then
+        printf 'Error: "%s" is not a valid directory.\n' "$target_dir" >&2
+        return 1
+    fi
+
+    mkdir -p "$CONFIG_DIR" || return 1
+    TMP_CFG=$(mktemp "$CONFIG_DIR/.library.XXXXXX") || return 1
+    printf '%s\n' "$target_dir" > "$TMP_CFG" || return 1
+    mv -f "$TMP_CFG" "$CONFIG_FILE" || return 1
+    TMP_CFG=""
+    LIBRARY="$target_dir"
+    return 0
+}
+
+pick_library_dir() {
+    local start_dir="$HOME"
+    local chosen=""
+
+    if [ -n "${LIBRARY:-}" ] && [ -d "$LIBRARY" ]; then
+        start_dir="$LIBRARY"
+    fi
+
+    # Prefer a native desktop folder-picker dialog when in a GUI session
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        if [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]] && command -v kdialog >/dev/null 2>&1; then
+            chosen=$(kdialog --title "Select Anime Library Folder" --getexistingdirectory "$start_dir" 2>/dev/null) || return 1
+        elif command -v zenity >/dev/null 2>&1; then
+            chosen=$(GTK_USE_PORTAL=1 zenity --file-selection --directory --title="Select Anime Library Folder" --filename="$start_dir/" 2>/dev/null) || return 1
+        elif command -v kdialog >/dev/null 2>&1; then
+            chosen=$(kdialog --title "Select Anime Library Folder" --getexistingdirectory "$start_dir" 2>/dev/null) || return 1
+        elif command -v yad >/dev/null 2>&1; then
+            chosen=$(yad --file --directory --title="Select Anime Library Folder" --filename="$start_dir/" 2>/dev/null) || return 1
+        else
+            printf 'No GUI dialog tool (zenity/kdialog/yad) found; falling back to terminal input.\n' >&2
+            read -r -e -p "Enter path to your Anime library folder: " chosen || return 1
+            chosen="${chosen/#\~/$HOME}"
+        fi
+    else
+        read -r -e -p "Enter path to your Anime library folder: " chosen || return 1
+        chosen="${chosen/#\~/$HOME}"
+    fi
+
+    if [ -z "$chosen" ]; then
+        return 1
+    fi
+
+    save_library "$chosen"
+}
+
+check_dependencies() {
+    local missing=()
+    local cmd
+    for cmd in fzf mpv find sort grep; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            missing+=("$cmd")
+        fi
+    done
+
+    if [ "${#missing[@]}" -gt 0 ]; then
+        printf 'Error: Missing required dependencies: %s\n' "${missing[*]}" >&2
+        exit 1
+    fi
+}
+
+load_library
+
+# Parse CLI flags
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -p|--print-library)
+            if [ -n "${LIBRARY:-}" ]; then
+                printf '%s\n' "$LIBRARY"
+                exit 0
+            else
+                printf 'No Anime library folder configured yet.\n' >&2
+                exit 1
+            fi
+            ;;
+        -s|--set-library)
+            if [ -n "${2:-}" ] && [[ "$2" != -* ]]; then
+                target="$2"
+                target="${target/#\~/$HOME}"
+                if save_library "$target"; then
+                    printf 'Anime library set to: %s\n' "$LIBRARY"
+                    exit 0
+                fi
+                exit 1
+            else
+                if pick_library_dir; then
+                    printf 'Anime library set to: %s\n' "$LIBRARY"
+                    exit 0
+                else
+                    printf 'Library selection cancelled. No changes were saved.\n' >&2
+                    exit 1
+                fi
+            fi
+            ;;
+        *)
+            printf 'Unknown option: %s\n\n' "$1" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
+# First-run or missing/unplugged directory check
+if [ -z "${LIBRARY:-}" ]; then
+    printf 'First-time setup: please select your Anime library folder...\n' >&2
+    if ! pick_library_dir; then
+        printf 'Setup cancelled. Run "weeb" again anytime to pick your folder.\n' >&2
+        exit 1
+    fi
+elif [ ! -d "$LIBRARY" ]; then
+    printf 'Saved library folder not found (%s).\nPlease select a valid Anime library folder...\n' "$LIBRARY" >&2
+    if ! pick_library_dir; then
+        printf 'Selection cancelled. Previous setting was kept unchanged.\n' >&2
+        exit 1
+    fi
+fi
+
+check_dependencies
+
+# Temporary list for consistent sorting
+LIST_FILE=$(mktemp)
+find "$LIBRARY" -type f \( -iname "*.mp4" -o -iname "*.mkv" \) | LC_ALL=C sort -V > "$LIST_FILE"
+
+if [ ! -s "$LIST_FILE" ]; then
+    printf 'No .mp4 or .mkv files found in "%s".\nUse "weeb --set-library" to choose a different folder.\n' "$LIBRARY" >&2
+    exit 1
+fi
+
+tput smcup
+ALT_SCREEN=1
+
+LAST_QUERY=""
+
+while true; do
+    RESULT=$(fzf --query "$LAST_QUERY" --print-query --height=95% --preview 'if command -v mediainfo >/dev/null 2>&1; then mediainfo {}; else ls -lh {}; fi' --preview-window down --border=double --pointer='→' --reverse --tiebreak=index < "$LIST_FILE")
+
+    mapfile -t OUT <<< "$RESULT"
+    TYPED_QUERY="${OUT[0]:-}"
+    SELECTED_FILE="${OUT[1]:-}"
+
+    if [ -z "$SELECTED_FILE" ]; then
+        break
+    fi
+
+    NEXT_EP=$(LC_ALL=C grep -x -A 1 -F "$SELECTED_FILE" "$LIST_FILE" | tail -n 1)
+
+    if [ "$NEXT_EP" != "$SELECTED_FILE" ]; then
+        PARENT_DIR=$(basename "$(dirname "$NEXT_EP")")
+        FILENAME=$(basename "$NEXT_EP")
+        LAST_QUERY="$PARENT_DIR $FILENAME"
+    else
+        LAST_QUERY="$TYPED_QUERY" # If it's the last ep, keep what we typed
+    fi
+
+    mpv --save-position-on-quit "$SELECTED_FILE"
+done
